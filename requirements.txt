@@ -1,0 +1,7 @@
+# Зависимости курсового проекта PISNV.
+# Для Python 3.12+: pygame; для Python 3.14: pygame-ce (pygame ещё не собран для 3.14).
+pygame-ce>=2.5.7; python_version >= "3.14"
+pygame>=2.6.1; python_version < "3.14"
+numpy>=1.26
+matplotlib>=3.8
+torch>=2.2

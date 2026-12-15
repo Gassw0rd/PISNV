@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Виртуальная среда и модели
+experiments/models/
+
+# Временные файлы
+vendor/_*.png
+
+# PyCharm / VS Code
+.idea/
+.vscode/
