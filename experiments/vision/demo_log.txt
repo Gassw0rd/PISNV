@@ -1,0 +1,5 @@
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.14.10)
+Updated
+Saved stages -> D:\GitHub\PISNV\experiments\vision
+player_xy: [318.77, 418.98] platforms: 17
+state: [5, 0, 13, 0, 0]

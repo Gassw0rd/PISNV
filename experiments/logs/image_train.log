@@ -1,0 +1,34 @@
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.14.10)
+Updated
+[image] episode 20/600 score=4440 return=-39.048 eps=0.93548
+[image] episode 40/600 score=11314 return=-39.048 eps=0.87668
+[image] episode 60/600 score=4584 return=-39.048 eps=0.83133
+[image] episode 80/600 score=554 return=-39.048 eps=0.79626
+[image] episode 100/600 score=968 return=-39.048 eps=0.74899
+[image] episode 120/600 score=3284 return=-39.048 eps=0.70912
+[image] episode 140/600 score=560 return=-39.048 eps=0.68419
+[image] episode 160/600 score=337 return=-39.048 eps=0.66353
+[image] episode 180/600 score=3748 return=-39.048 eps=0.62538
+[image] episode 200/600 score=1093 return=-39.048 eps=0.58813
+[image] episode 220/600 score=460 return=-39.048 eps=0.56143
+[image] episode 240/600 score=4223 return=-39.048 eps=0.53453
+[image] episode 260/600 score=1222 return=-39.048 eps=0.51091
+[image] episode 280/600 score=1396 return=-39.048 eps=0.49068
+[image] episode 300/600 score=545 return=-39.048 eps=0.47032
+[image] episode 320/600 score=6341 return=-39.048 eps=0.45036
+[image] episode 340/600 score=1620 return=-39.048 eps=0.42953
+[image] episode 360/600 score=2802 return=-39.048 eps=0.40842
+[image] episode 380/600 score=2461 return=-39.048 eps=0.39091
+[image] episode 400/600 score=4646 return=-39.048 eps=0.3758
+[image] episode 420/600 score=4989 return=-39.048 eps=0.3604
+[image] episode 440/600 score=414 return=-39.048 eps=0.34035
+[image] episode 460/600 score=2672 return=-39.048 eps=0.32757
+[image] episode 480/600 score=2295 return=-39.048 eps=0.31123
+[image] episode 500/600 score=4177 return=-39.048 eps=0.29825
+[image] episode 520/600 score=1334 return=-39.048 eps=0.28522
+[image] episode 540/600 score=1483 return=-39.048 eps=0.27332
+[image] episode 560/600 score=1631 return=-39.048 eps=0.25982
+[image] episode 580/600 score=889 return=-39.048 eps=0.24787
+[image] episode 600/600 score=4318 return=-39.048 eps=0.23824
+Done: 600 episodes, model -> D:\GitHub\PISNV\experiments\models\image.pkl
+Last episodes: [(595, 3006), (596, 4154), (597, 1715), (598, 459), (599, 4318)]

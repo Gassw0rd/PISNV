@@ -1,0 +1,8 @@
+Updated
+frame size: 128x180, frames: 976
+player not found: 14 (1.4%)
+player position error: mean 0.64 px, median 0.61 px, p95 0.90 px, max 1.43 px
+platform above detected: 892/962 (92.7%)
+platform below detected: 873/902 (96.8%)
+relative offset error (up platform): dx mean 0.18 px, dy mean 0.41 px
+falling flag accuracy: 767/814 (94.2%)

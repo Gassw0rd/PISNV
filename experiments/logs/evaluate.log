@@ -1,0 +1,8 @@
+agent       mean_score   median    best   worst  mean_steps  mean_return
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.14.10)
+internal          3441     2673   11272       0        2645       -20.64
+Updated
+image             1419      685    5340       0        1891       -34.03
+dqn               3087     1622   12524      75         226       -39.05
+
+Saved -> D:\GitHub\PISNV\experiments\logs\evaluation.csv

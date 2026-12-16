@@ -7,24 +7,18 @@ Two families of states are defined:
   (player position/velocity and the nearest platforms), manually discretised
   into bins. Used by agent #1 (tabular Q-learning on internal state).
 
-* ImageStateEncoder     - state from a screenshot of the game. The real
-  conversion method is described in the "Intelligent Information Processing"
-  course project; the implementation below is a TEMPORARY PLACEHOLDER that
-  keeps the interface (frame -> hashable state) so the method can be swapped
-  in later without touching the agents or the training loop.
-
-  Placeholder algorithm (segmentation by colour + connected components):
-    1. background  - light beige pixels, everything else is foreground;
-    2. platforms   - foreground components whose pixels are green-dominant;
-    3. player      - the remaining foreground component (excluding the HUD
-                     strip at the top of the frame);
-    4. state       - player column + offsets to the two nearest platforms
-                     above the player, quantised into bins.
+* ImageStateEncoder     - state from a screenshot of the game. The frame is
+  converted into features by the image processing pipeline from the
+  "Intelligent Information Processing" task (pisnv.vision.pipeline):
+  lighting effect -> Gaussian blur -> HSV segmentation -> morphology ->
+  connected components -> player/platform centroids -> quantised state.
 """
 
 from collections import deque, namedtuple
 
 import numpy as np
+
+from pisnv.vision.pipeline import VisionPipeline
 
 # Tile type classes grouped into 3 categories:
 #   0 - stable (Tile)
@@ -116,105 +110,104 @@ class InternalStateEncoder:
 
 class ImageStateEncoder:
     """
-    TEMPORARY PLACEHOLDER for the image -> state conversion.
+    Frame -> environment state using the image processing pipeline from the
+    "Intelligent Information Processing" task (pisnv.vision.pipeline).
 
-    Input:  frame (H x W x 3, uint8) - a downscaled screenshot of the game.
+    Input:  frame (H x W x 3, uint8) - a screenshot of the game.
     Output: bytes object (hashable, usable as a Q-table key).
 
-    Placeholder algorithm (segmentation by colour + connected components):
-      1. background  - light beige pixels, everything else is foreground;
-      2. platforms   - foreground components whose pixels are green-dominant;
-      3. player      - the remaining foreground component (excluding the HUD
-                       strip at the top of the frame);
-      4. state       - offsets to the nearest platform above and below the
-                       player, quantised into bins (same layout as the
-                       internal encoder, minus the `falling` flag).
+    Algorithm:
+      1. lighting effect  - own vignette applied to the frame;
+      2. Gaussian blur    - 3x3 separable filter;
+      3. colour segm.     - dominant-channel thresholds (equivalent to HSV
+                            hue/saturation thresholds);
+      4. segmentation     - green/teal platforms, warm-coloured player;
+      5. morphology       - opening (noise removal) + closing (hole filling):
+                            1x3 for the thin platforms, 3x3 for the player;
+      6. components       - 4-connected components, filtered by area/shape;
+      7. features         - player centroid + platform centroids;
+      8. state            - offsets to the nearest platform above and below
+                            the player, quantised into bins (same layout as
+                            the internal encoder, plus the `falling` flag).
 
-    Replace this class with the method from the "Intelligent Information
-    Processing" course project; the only requirement is that encode(frame)
-    returns a hashable object.
+    The `falling` flag is estimated from the vertical displacement of the
+    player *relative to the platforms*: the camera follows the player, so its
+    absolute position on the screen stays almost constant (the player is
+    pinned near the middle of the frame).  When the player falls, the
+    platforms move up on the screen, or the player moves down while the
+    platforms stay - in both cases the player goes down relative to the
+    platforms, which is what the sign of the relative displacement shows.
     """
 
-    def __init__(self, dx_bins=24, dy_bins=6):
+    # Game screen height (640x900) the frame is a scaled copy of; dy_max and
+    # the falling thresholds are defined in game pixels and rescaled to the
+    # working frame size.
+    GAME_HEIGHT = 900.0
+    GAME_WIDTH = 640.0
+
+    def __init__(self, dx_bins=24, dy_bins=6, dy_max=500.0, pipeline=None):
         self.dx_bins = int(dx_bins)
         self.dy_bins = int(dy_bins)
-        self._prev_y = None
+        self.dy_max = float(dy_max)
+        self.pipeline = pipeline if pipeline is not None else VisionPipeline()
+        self._prev_xy = None
+        self._prev_py = None
+        self._prev_platforms = None
         self._falling = 0
 
     def reset(self):
-        self._prev_y = None
+        self._prev_xy = None
+        self._prev_py = None
+        self._prev_platforms = None
         self._falling = 0
 
-    # ------------------------------------------------------------------
-    # Segmentation helpers
-    # ------------------------------------------------------------------
-    def _segment(self, frame):
-        """
-        Vectorised colour segmentation (no Python-level pixel loops).
+    def _estimate_falling(self, analysis, py):
+        """1 if the player is going down relative to the platforms."""
+        if self._prev_py is None:
+            return 0
+        py_shift = py - self._prev_py
+        platform_shift = 0.0
+        if self._prev_platforms and analysis.platforms:
+            shifts = []
+            for x0, y0 in self._prev_platforms:
+                cand = [(x, y) for x, y in analysis.platforms if abs(x - x0) < 2.0]
+                if not cand:
+                    continue
+                _, y1 = min(cand, key=lambda p: abs(p[1] - y0))
+                if abs(y1 - y0) < 30.0:
+                    shifts.append(y1 - y0)
+            if shifts:
+                platform_shift = float(np.median(shifts))
+        relative = py_shift - platform_shift
+        return 1 if relative > 0.02 else 0
 
-        Returns (player_xy, [platform_xy, ...]) in frame coordinates.
-
-        The frame is split by colour:
-          * light beige          -> background,
-          * green-dominant       -> platforms,
-          * yellow / dark        -> the player (HUD strip is excluded).
-        Platforms are found by grouping green pixels into horizontal bars
-        (consecutive rows with green pixels), which is much cheaper than a
-        full connected-components pass and matches the shape of the tiles.
-        """
-        frame = frame.astype(np.int16)
-        r, g, b = frame[..., 0], frame[..., 1], frame[..., 2]
-
-        background = (r > 195) & (g > 190) & (b > 175)
-        green = (~background) & (g > r + 10) & (g > b + 10)
-        bluish = (b > r + 10)
-
-        h, w = green.shape
-        hud_height = max(2, h // 10)
-
-        # Platforms: group rows that contain green pixels into bars.
-        row_has_green = green.sum(axis=1) >= 2
-        platforms = []
-        y = hud_height
-        while y < h:
-            if not row_has_green[y]:
-                y += 1
-                continue
-            y_start = y
-            while y < h and row_has_green[y]:
-                y += 1
-            rows = slice(y_start, y)
-            xs = np.flatnonzero(green[rows].any(axis=0))
-            if xs.size:
-                platforms.append((float(xs.mean()), float((y_start + y - 1) / 2.0)))
-
-        # Player: non-background, non-green, non-bluish pixels below the HUD.
-        player_mask = (~background) & (~green) & (~bluish)
-        player_mask[:hud_height, :] = False
-        ys, xs = np.nonzero(player_mask)
-        if xs.size >= 4:
-            player_xy = (float(xs.mean()), float(ys.mean()))
-        else:
-            player_xy = (w / 2.0, h / 2.0)
-        return player_xy, platforms
-
-    # ------------------------------------------------------------------
-    # Encoder
-    # ------------------------------------------------------------------
     def encode(self, frame):
         h, w = frame.shape[0], frame.shape[1]
-        (px, py), platforms = self._segment(frame)
+        analysis = self.pipeline.analyze(frame, prev_xy=self._prev_xy)
 
-        # The frame has no velocity, so the movement direction is estimated
-        # from the player's vertical displacement between consecutive frames.
-        if self._prev_y is not None:
-            self._falling = 1 if py > self._prev_y + 0.5 else 0
-        self._prev_y = py
+        if analysis.player_xy is None:
+            # Lost the player for a frame: keep the previous state of the
+            # motion estimate untouched and emit the neutral position.
+            px, py = w / 2.0, h / 2.0
+            self._falling = 0
+        else:
+            px, py = analysis.player_xy
+            self._falling = self._estimate_falling(analysis, py)
+            self._prev_xy = (px, py)
+            self._prev_py = py
+            self._prev_platforms = list(analysis.platforms)
 
-        above = [(x, y) for x, y in platforms if y < py]
-        below = [(x, y) for x, y in platforms if y >= py]
+        # The player's centroid fluctuates by +-0.5 px between frames, so a
+        # platform the player is standing on may appear slightly "above" the
+        # player.  A small dead zone keeps that platform on the landing side.
+        above = [(x, y) for x, y in analysis.platforms if y < py - 1.0]
+        below = [(x, y) for x, y in analysis.platforms if y >= py - 1.0]
         up = max(above, key=lambda p: p[1], default=None)
         down = min(below, key=lambda p: p[1], default=None)
+
+        # Same ranges as InternalStateEncoder: dx in [-320, 320] game px,
+        # dy in [0, 500] game px, converted to the frame scale.
+        dy_frame_max = self.dy_max * h / self.GAME_HEIGHT
 
         state = []
         for point in (up, down):
@@ -223,7 +216,7 @@ class ImageStateEncoder:
                 continue
             x, y = point
             state.append(_clip_bin(x - px, -w / 2.0, w / 2.0, self.dx_bins))
-            state.append(_clip_bin(abs(y - py), 0.0, float(h), self.dy_bins))
+            state.append(_clip_bin(abs(y - py), 0.0, dy_frame_max, self.dy_bins))
 
         state.append(self._falling)
         return bytes(state)

@@ -74,10 +74,12 @@ class DoodleEnv:
         simple=False,
         fast_render=True,
         max_steps=None,
+        texture=None,
     ):
         if obs_type not in ("internal", "image"):
             raise ValueError("obs_type must be 'internal' or 'image'")
         self.obs_type = obs_type
+        self.texture = texture
         self.frame_size = tuple(frame_size)
         self.frame_skip = int(frame_skip)
         self.frame_stack = int(frame_stack)
@@ -122,6 +124,7 @@ class DoodleEnv:
 
     def reset(self, seed=None):
         self.game.external_control = True
+        self._apply_texture()
         self.game.reset(seed)
         if self.simple:
             self._apply_simple_config()
@@ -207,6 +210,47 @@ class DoodleEnv:
     # ------------------------------------------------------------------
     def _capture_frame(self):
         return self.game.get_frame(size=self.frame_size)
+
+    def _apply_texture(self):
+        """
+        Switch the game texture pack (the texture is passed to DoodleEnv).
+
+        The game loads its sprites at import time, so the switch reloads the
+        sprite sheets of the affected classes and reassigns the background
+        images.  reset() then recreates all game objects with the new images.
+        """
+        if not self.texture:
+            return
+        import texture as texture_module
+
+        if texture_module.file_name == self.texture:
+            return
+        import pygame
+
+        texture_module.file_name = self.texture
+        texture_module.folder_name = self.texture.title()
+
+        gm = self._game_module
+        gm.Game.update_top_images()
+        gm.Game.update_bottom_images()
+        gm.Game.PLAY_GAME_IMAGE = pygame.image.load(
+            f"Assets/Images/Backgrounds/Backgrounds/{self.texture}.png"
+        )
+        gm.Tile.update_images()
+        for power_up in gm.Tile.POWER_UPS:
+            power_up.update_images()
+        for enemy_cls in (gm.Monster, gm.Blackhole, gm.UFO):
+            enemy_cls.update_images()
+        # MoveableTile keeps its own sprite sheet (hard-coded to the default
+        # pack in the original game), so it has to be reloaded explicitly.
+        gm.MoveableTile.SPRITE_SHEET = pygame.image.load(
+            f"Assets/Images/Game_tiles/{self.texture}.png"
+        )
+        gm.MoveableTile.MOVEABLE_TILE_IMAGE = gm.MoveableTile.SPRITE_SHEET.subsurface(
+            pygame.Rect(150, 305, 80, 35)
+        )
+        self.game.BACKGROUND_IMAGE = gm.Game.PLAY_GAME_IMAGE
+        self.game.player.update_image()
 
     def _apply_simple_config(self):
         """Static platforms only: no enemies, no special tile types."""
